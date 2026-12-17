@@ -12,6 +12,7 @@ from pralph.compound import run_compound
 from pralph.loop import run_add, run_ideate_loop, run_implement_loop, run_justloop, run_plan_loop, run_refine, run_stories_loop, run_webgen_loop
 from pralph.viewer import run_viewer
 from pralph.models import PhaseState, Story, StoryStatus
+from pralph.spec_cli import spec
 from pralph.state import ProjectNotInitializedError, StateManager, detect_branch_ticket
 from pralph.report import (
     BUILTIN_QUERIES, gather_report_data, read_project_id, read_storage_backend,
@@ -73,6 +74,7 @@ class OrderedGroup(click.Group):
     SECTIONS = [
         ("Workflow", ["plan", "stories", "webgen", "implement"]),
         ("Replan", ["add", "ideate", "refine", "edit"]),
+        ("Specs", ["spec"]),
         ("Tools", ["justloop", "compound", "compact-index", "reset-errors", "viewer", "query"]),
     ]
 
@@ -120,6 +122,9 @@ def main(ctx, model, max_iterations, max_budget_usd, cooldown, verbose, project_
 
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
+
+
+main.add_command(spec)
 
 
 @main.command()

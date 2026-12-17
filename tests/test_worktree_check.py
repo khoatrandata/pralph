@@ -1,0 +1,128 @@
+"""Tests for the removable-worktree check, against real git repositories."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from pralph.gitutil import GitError, git
+from pralph.worktree_check import Worktree, linked_worktrees, why_kept
+
+
+def run(cwd: Path, *args: str) -> str:
+    return git(cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args)
+
+
+def commit(cwd: Path, name: str, text: str, message: str) -> None:
+    (cwd / name).write_text(text)
+    run(cwd, "add", name)
+    run(cwd, "commit", "-q", "-m", message)
+
+
+@pytest.fixture
+def repo(tmp_path) -> Path:
+    root = tmp_path / "main"
+    root.mkdir()
+    run(root, "init", "-q", "-b", "main")
+    commit(root, "base.txt", "base\n", "base")
+    return root
+
+
+def add_worktree(repo: Path, branch: str) -> Worktree:
+    path = repo.parent / branch
+    run(repo, "worktree", "add", "-q", "-b", branch, str(path))
+    found = {w.path: w for w in linked_worktrees(repo)}
+    return found[path.resolve()]
+
+
+def test_a_clean_worktree_with_no_new_commits_is_removable(repo):
+    assert why_kept(add_worktree(repo, "feat")) == ""
+
+
+def test_a_worktree_whose_commits_are_merged_is_removable(repo):
+    wt = add_worktree(repo, "feat")
+    commit(wt.path, "a.txt", "a\n", "add a")
+    run(repo, "merge", "-q", "--ff-only", "feat")
+    assert why_kept(wt) == ""
+
+
+def test_uncommitted_changes_keep_a_worktree(repo):
+    wt = add_worktree(repo, "feat")
+    (wt.path / "base.txt").write_text("changed\n")
+    assert "uncommitted or untracked" in why_kept(wt)
+
+
+def test_untracked_files_keep_a_worktree(repo):
+    wt = add_worktree(repo, "feat")
+    (wt.path / "new.txt").write_text("x\n")
+    assert "uncommitted or untracked" in why_kept(wt)
+
+
+def test_ignored_build_output_does_not_keep_a_worktree(repo):
+    commit(repo, ".gitignore", "build/\n", "ignore build")
+    wt = add_worktree(repo, "feat")
+    (wt.path / "build").mkdir()
+    (wt.path / "build" / "out.bin").write_text("x\n")
+    assert why_kept(wt) == ""
+
+
+def test_a_commit_missing_from_the_checkout_keeps_a_worktree(repo):
+    wt = add_worktree(repo, "feat")
+    commit(wt.path, "a.txt", "a\n", "add a")
+    assert why_kept(wt) == "it holds commits that are not in main"
+
+
+def test_a_cherry_picked_commit_counts_as_kept(repo):
+    wt = add_worktree(repo, "feat")
+    commit(wt.path, "a.txt", "a\n", "add a")
+    commit(repo, "other.txt", "o\n", "move main on")  # so the pick is not a fast-forward
+    run(repo, "cherry-pick", "feat")
+    assert why_kept(wt) == ""
+
+
+def test_a_squash_merged_branch_counts_as_kept(repo):
+    wt = add_worktree(repo, "feat")
+    commit(wt.path, "a.txt", "a1\n", "first")
+    commit(wt.path, "a.txt", "a2\n", "second")
+    commit(repo, "other.txt", "o\n", "move main on")
+    run(repo, "merge", "-q", "--squash", "feat")
+    run(repo, "commit", "-q", "-m", "squash feat")
+    assert why_kept(wt) == ""
+
+
+def test_a_squash_merged_branch_changed_since_is_kept(repo):
+    wt = add_worktree(repo, "feat")
+    commit(wt.path, "a.txt", "a1\n", "first")
+    run(repo, "merge", "-q", "--squash", "feat")
+    run(repo, "commit", "-q", "-m", "squash feat")
+    commit(wt.path, "b.txt", "b\n", "work after the squash")
+    assert why_kept(wt) == "it holds commits that are not in main"
+
+
+def test_a_locked_worktree_is_kept_even_when_clean(repo):
+    wt = add_worktree(repo, "feat")
+    run(repo, "worktree", "lock", str(wt.path))
+    locked = {w.path: w for w in linked_worktrees(repo)}[wt.path]
+    assert locked.locked and why_kept(locked) == "it is locked"
+
+
+def test_linked_worktrees_leaves_out_the_main_checkout(repo):
+    assert linked_worktrees(repo) == []
+    add_worktree(repo, "one")
+    add_worktree(repo, "two")
+    assert sorted(w.path.name for w in linked_worktrees(repo)) == ["one", "two"]
+
+
+def test_linked_worktrees_of_a_non_repository_is_empty(tmp_path):
+    assert linked_worktrees(tmp_path) == []
+
+
+def test_a_worktree_that_git_cannot_read_is_kept_with_the_reason(repo, tmp_path):
+    gone = Worktree(tmp_path / "missing", repo)
+    assert why_kept(gone) == f"{tmp_path / 'missing'} is not a directory"
+
+
+def test_git_raises_giterror_with_the_command_that_failed(tmp_path):
+    with pytest.raises(GitError, match="git rev-parse HEAD failed: fatal: not a git repository"):
+        git(tmp_path, "rev-parse", "HEAD")

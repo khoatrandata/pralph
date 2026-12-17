@@ -1,0 +1,162 @@
+name: pralph-specs
+title: Spec system
+owner: ""
+description: Specs in the repo as requirements and decisions, the tests that verify them, and the check that keeps them in step.
+paths:
+  - pralph/specs.py
+  - pralph/spec_cli.py
+requirements:
+  - id: pralph-specs-001
+    given: specs whose shape, ids, verifiers, parents and paths are all sound
+    when: pralph spec check runs
+    then: it reports no problem and exits 0
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-002
+    given: a .spec.yaml with a missing required field, an unknown concern or status, or a name that is not its file stem
+    when: the check runs
+    then: it fails with SCHEMA naming the file and the field
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-003
+    given: a .spec.yaml with no .md beside it, a .md with no .spec.yaml, or prose that opens with frontmatter
+    when: the check runs
+    then: it fails with PAIR naming the file
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-004
+    given: a requirement id that does not start with its spec's name, or an id used twice in one spec
+    when: the check runs
+    then: it fails with REQUIREMENT naming the id
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-005
+    given: a requirement that is not retired and has no verified_by entry
+    when: the check runs
+    then: it fails with UNVERIFIED naming the id; a retired requirement needs no verifier
+    concern: correctness
+    blast_radius: high
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-006
+    given: a verified_by entry that names no file in the project, a path that leaves the project, or a file that does not contain the requirement's id
+    when: the check runs
+    then: it fails with VERIFIER naming the id and the file; a path::name entry is checked on its path
+    concern: correctness
+    blast_radius: high
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-007
+    given: a performance, freshness, cost or reliability requirement whose then states no number with a unit
+    when: the check runs
+    then: it fails with CONCERN naming the id
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-008
+    given: a requirement whose given or then has more than 300 characters
+    when: the check runs
+    then: it fails with LENGTH naming the id and the character count
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-009
+    given: a decision whose id is not <spec>-DNN, or whose requirements list names an id no spec has
+    when: the check runs
+    then: it fails with REQUIREMENT for the id, or UNKNOWN naming the missing requirement
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-010
+    given: a test file that cites <spec>-NNN for a spec that exists and has no such requirement
+    when: the check runs
+    then: it fails with UNKNOWN naming the file and the id
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-011
+    given: a spec whose parent names no spec, or a chain of parents that loops
+    when: the check runs
+    then: it fails with PARENT naming the spec
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-012
+    given: a spec whose paths name a missing path, an absolute path or a path with ..
+    when: the check runs
+    then: it fails with PATHS naming the path
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-013
+    given: a live requirement
+    when: its state is read
+    then: it is verified when every verifier file contains its id, failing when one does not, unverified with no verifier, and retired when retired
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-014
+    given: a story that cites requirement ids
+    when: its requirements are looked up
+    then: the known ones come back in the cited order and unknown ids are left out
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-015
+    given: a git history in which a spec's covered paths changed after its .spec.yaml or .md last did
+    when: pralph spec stale runs
+    then: it lists each later non-merge commit to those paths, leaving out tests and spec files
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-016
+    given: a new spec name
+    when: pralph spec new runs
+    then: it writes the .spec.yaml and .md pair, and refuses a name that is not kebab-case or already exists
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-017
+    given: specs with and without problems
+    when: pralph spec check runs
+    then: it exits 1 and prints each problem when there is one, and exits 0 otherwise
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+decisions: []
