@@ -95,6 +95,11 @@ class Spec:
         return [r for r in self.requirements if r.live]
 
 
+def is_valid_name(name: str) -> bool:
+    """Whether ``name`` can name a spec: lowercase kebab-case."""
+    return _NAME_RE.match(name) is not None
+
+
 # -- loading --
 
 
@@ -119,7 +124,7 @@ def _schema_problems(data: object) -> list[str]:
     if not isinstance(data, dict):
         return ["the file is not a mapping"]
     out: list[str] = []
-    if not _NAME_RE.match(_text(data.get("name"))):
+    if not is_valid_name(_text(data.get("name"))):
         out.append("name: a lowercase kebab-case string")
     if not _text(data.get("description")):
         out.append("description: required")
@@ -338,6 +343,28 @@ def check(project_dir: Path, directory: Path) -> list[Problem]:
     return problems
 
 
+AUTHORING_DEFERRED_LABELS = ("UNVERIFIED", "VERIFIER")  # tests for behaviour that is not built yet come later
+
+
+def _about(problem: Problem, name: str) -> bool:
+    """Whether a problem concerns the spec ``name``: its files, or an id that starts with its name."""
+    in_files = problem.where.split(":")[0] in (f"{name}{SPEC_SUFFIX}", f"{name}.md")
+    return in_files or re.search(rf"(?<![\w-]){re.escape(name)}-", problem.message) is not None
+
+
+def authoring_blockers(project_dir: Path, directory: Path, name: str) -> list[str]:
+    """What still stands between the spec ``name`` and done, as lines to show: nothing written, or a check failure.
+
+    Verifier problems are left out: a spec may name tests that the implementation writes.
+    """
+    if not (directory / f"{name}{SPEC_SUFFIX}").is_file():
+        return [f"{name}{SPEC_SUFFIX} was not written"]
+    return [
+        str(p) for p in check(project_dir, directory)
+        if _about(p, name) and p.label not in AUTHORING_DEFERRED_LABELS
+    ]
+
+
 # -- reading --
 
 
@@ -445,7 +472,7 @@ What the area does and why, in plain words. Requirements and decisions live in `
 
 def scaffold(directory: Path, name: str) -> list[Path]:
     """Write the two files of a new spec. Raises ``ValueError`` on a bad or taken name."""
-    if not _NAME_RE.match(name):
+    if not is_valid_name(name):
         raise ValueError("a spec name is lowercase kebab-case")
     spec_path = directory / f"{name}{SPEC_SUFFIX}"
     prose_path = directory / f"{name}.md"

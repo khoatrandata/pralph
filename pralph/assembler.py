@@ -20,7 +20,13 @@ from pralph.prompts.justloop import (
     JUSTLOOP_COMPLETION_PLAN_FILE,
     JUSTLOOP_PROMPT,
 )
-from pralph.prompts.spec import SPEC_IMPLEMENT_SECTION, SPEC_REVIEW_SECTION, SPEC_STORIES_SECTION
+from pralph.prompts.spec import (
+    SPEC_AUTHOR_INITIAL_PROMPT,
+    SPEC_AUTHOR_ITERATION_PROMPT,
+    SPEC_IMPLEMENT_SECTION,
+    SPEC_REVIEW_SECTION,
+    SPEC_STORIES_SECTION,
+)
 from pralph.prompts.stories import (
     PLANNING_EXTRACT_PROMPT,
     PLANNING_RESEARCH_PROMPT,
@@ -116,6 +122,48 @@ def _spec_stories_context(state: StateManager) -> str:
     open_items = specs_lib.uncovered(specs, cited)
     listing = "\n".join(f"- {req.id}: {req.then}" for _, req in open_items) or "(none: every live requirement has a story)"
     return _safe_sub(SPEC_STORIES_SECTION, "uncovered", _escape_template_vars(listing))
+
+
+def assemble_spec_author_prompt(
+    state: StateManager,
+    name: str,
+    *,
+    iteration: int,
+    total: int,
+    user_prompt: str,
+    phase_state: PhaseState | None = None,
+) -> str:
+    """Build the prompt for one iteration of writing or amending specs/<name>.spec.yaml."""
+    directory = state.spec_dir
+    spec_path = directory / f"{name}{specs_lib.SPEC_SUFFIX}"
+    prose_path = directory / f"{name}.md"
+    others = [s for s in specs_lib.load_specs(directory)[0] if s.name != name]
+    other_specs = ""
+    if others:
+        listed = "\n".join(f"  - `{s.path.relative_to(state.project_dir)}`: {s.description}" for s in others)
+        other_specs = f"- Other specs in this repository (keep this one consistent with them, do not edit them):\n{listed}\n"
+
+    request = "\n\n".join(p for p in [state.read_phase_prompt("spec"), user_prompt] if p) or f"Write the spec {name}."
+    values = {
+        "name": name,
+        "spec_file": str(spec_path.relative_to(state.project_dir)),
+        "prose_file": str(prose_path.relative_to(state.project_dir)),
+        "other_specs": _escape_template_vars(other_specs),
+        "user_prompt": _escape_template_vars(request),
+        "current": str(iteration),
+        "total": str(total),
+    }
+    if spec_path.is_file():
+        open_lines = specs_lib.authoring_blockers(state.project_dir, directory, name)
+        values["open_items"] = _escape_template_vars(
+            "\n".join(f"- {line}" for line in open_lines) or "(nothing: the check passes for this spec)"
+        )
+        template = state.resolve_prompt_template("spec-author-iteration", SPEC_AUTHOR_ITERATION_PROMPT)
+    else:
+        template = state.resolve_prompt_template("spec-author-initial", SPEC_AUTHOR_INITIAL_PROMPT)
+    for key, value in values.items():
+        template = _safe_sub(template, key, value)
+    return template + _build_resume_context(phase_state)
 
 
 # -- Plan prompts --

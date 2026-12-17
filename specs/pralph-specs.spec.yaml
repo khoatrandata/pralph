@@ -213,4 +213,40 @@ requirements:
     verified_by:
       - tests/test_spec_prompts.py
     status: draft
+  - id: pralph-specs-024
+    given: a spec-authoring run in which Claude signals completion
+    when: the spec is missing, or breaks the check outside its verifier problems
+    then: the signal is ignored with the open items shown, and the loop goes on until the spec holds and Claude signals again, or the iterations run out
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_authoring.py
+    status: draft
+  - id: pralph-specs-025
+    given: pralph spec write for a spec name
+    when: an iteration prompt is built
+    then: it asks for both files and bars completion when the spec file is missing, and otherwise lists what the check still reports; the request and spec-prompt.md come in, and a {{ in the request cannot inject a variable
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_authoring.py
+    status: draft
+  - id: pralph-specs-026
+    given: a spec whose requirements name tests that do not exist yet
+    when: the authoring loop decides whether the spec is done
+    then: UNVERIFIED and VERIFIER problems do not block it, and only problems about that spec count, by its files or by ids that start with its name
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_authoring.py
+    status: draft
+  - id: pralph-specs-027
+    given: pralph spec write with a spec name
+    when: it runs
+    then: it creates the project on a first run, treats every call as a new request, rejects a name that is not kebab-case before creating anything, and exits 1 listing the open items when the spec is not ready
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_authoring.py
+    status: draft
 decisions: []

@@ -9,3 +9,5 @@ A requirement is a given, a when and a then, with a stable id `<name>-NNN` that 
 Requirements are written from the intended behaviour and from incidents. The code only checks them, because a requirement copied from the code copies its bugs.
 
 A story names the requirements it implements in a `requirements` list. The implement and review prompts then carry those requirements, and `pralph spec uncovered` lists the live ones that no story names.
+
+`pralph spec write <name>` has Claude write or amend a spec. The loop ends when Claude signals completion and the spec passes its check, leaving out the verifier problems of tests that the implementation still has to write.

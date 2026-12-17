@@ -8,6 +8,7 @@ from typing import Callable
 
 import click
 
+from pralph import specs as specs_lib
 from pralph.assembler import (
     assemble_add_prompt,
     assemble_ideate_prompt,
@@ -16,6 +17,7 @@ from pralph.assembler import (
     assemble_phase1_analyze_prompt,
     assemble_plan_prompt,
     assemble_refine_prompt,
+    assemble_spec_author_prompt,
     assemble_stories_prompt,
     build_guardrails_system_prompt,
 )
@@ -257,25 +259,31 @@ def _run_loop(
 # ── Phase 1: Plan ────────────────────────────────────────────────────
 
 
-def run_plan_loop(
+def _run_authoring_loop(
+    phase: str,
     state: StateManager,
     *,
-    model: str = "sonnet",
-    max_iterations: int = 5,
-    cooldown: int = 5,
-    user_prompt: str = "",
-    verbose: bool = False,
-    dangerously_skip_permissions: bool = False,
-    max_budget_usd: float | None = None,
+    prompt_fn: Callable[[int, PhaseState], str],
+    resume_prompt: str,
+    blockers_fn: Callable[[], list[str]] | None = None,
+    model: str,
+    max_iterations: int,
+    cooldown: int,
+    verbose: bool,
+    dangerously_skip_permissions: bool,
+    max_budget_usd: float | None,
 ) -> PhaseState:
-    """Run the plan refinement loop."""
-    total = max_iterations
+    """Create-then-refine loop for a document Claude writes (design doc or spec).
+
+    Runs until Claude signals ``[PLANNING_COMPLETE]``. ``blockers_fn`` lists what still stands in
+    the way; while it returns any, the signal is ignored and the loop goes on.
+    """
     system_prompt = build_guardrails_system_prompt("plan", state)
 
     def iteration_fn(i: int, ps: PhaseState) -> IterationResult:
-        prompt = assemble_plan_prompt(state, iteration=i, total=total, user_prompt=user_prompt, phase_state=ps)
+        prompt = prompt_fn(i, ps)
 
-        sid = make_session_id(state.project_id, "plan")
+        sid = make_session_id(state.project_id, phase)
         ps.active_session_id = sid
         ps.active_session_started = datetime.now().isoformat()
         state.save_phase_state(ps)
@@ -297,7 +305,7 @@ def run_plan_loop(
 
         if not result.success:
             return IterationResult(
-                iteration=i, phase="plan", mode="refine",
+                iteration=i, phase=phase, mode="refine",
                 success=False, error=result.error, cost_usd=result.cost_usd,
                 **_token_kwargs(result),
             )
@@ -308,7 +316,7 @@ def run_plan_loop(
             click.echo(click.style("  Changes:", fg='blue') + f" {summary[:200]}")
 
         return IterationResult(
-            iteration=i, phase="plan", mode="create" if i == 1 else "refine",
+            iteration=i, phase=phase, mode="create" if i == 1 else "refine",
             success=True, raw_output=result.result,
             cost_usd=result.cost_usd,
             **_token_kwargs(result),
@@ -316,7 +324,7 @@ def run_plan_loop(
 
     def resume_fn(session_id: str, ps: PhaseState) -> IterationResult:
         result = run_with_retry(
-            "Continue refining the design document.",
+            resume_prompt,
             resume_session_id=session_id,
             timeout=900,
             project_dir=str(state.project_dir),
@@ -325,7 +333,7 @@ def run_plan_loop(
         )
         if not result.success:
             return IterationResult(
-                iteration=ps.current_iteration, phase="plan", mode="resume",
+                iteration=ps.current_iteration, phase=phase, mode="resume",
                 success=False, error=result.error, cost_usd=result.cost_usd,
                 **_token_kwargs(result),
             )
@@ -334,7 +342,7 @@ def run_plan_loop(
         if summary:
             click.echo(click.style("  Changes:", fg='blue') + f" {summary[:200]}")
         return IterationResult(
-            iteration=ps.current_iteration, phase="plan", mode="resume",
+            iteration=ps.current_iteration, phase=phase, mode="resume",
             success=True, raw_output=result.result,
             cost_usd=result.cost_usd,
             **_token_kwargs(result),
@@ -344,14 +352,75 @@ def run_plan_loop(
         if result.raw_output and any(
             line.strip() == "[PLANNING_COMPLETE]" for line in result.raw_output.splitlines()
         ):
-            ps.completion_reason = "planning_complete"
-            return True
+            blockers = blockers_fn() if blockers_fn else []
+            if not blockers:
+                ps.completion_reason = "planning_complete"
+                return True
+            click.echo(click.style("  Completion signal ignored, still open:", fg='yellow'))
+            for line in blockers:
+                click.echo(f"    {line}")
         if ps.consecutive_errors >= 5:
             ps.completion_reason = "consecutive_errors"
             return True
         return False
 
-    return _run_loop("plan", state, max_iterations, cooldown, iteration_fn, completion_fn, resume_fn, verbose, dangerously_skip_permissions)
+    return _run_loop(phase, state, max_iterations, cooldown, iteration_fn, completion_fn, resume_fn, verbose, dangerously_skip_permissions)
+
+
+def run_plan_loop(
+    state: StateManager,
+    *,
+    model: str = "sonnet",
+    max_iterations: int = 5,
+    cooldown: int = 5,
+    user_prompt: str = "",
+    verbose: bool = False,
+    dangerously_skip_permissions: bool = False,
+    max_budget_usd: float | None = None,
+) -> PhaseState:
+    """Run the plan refinement loop."""
+    total = max_iterations
+
+    def prompt_fn(i: int, ps: PhaseState) -> str:
+        return assemble_plan_prompt(state, iteration=i, total=total, user_prompt=user_prompt, phase_state=ps)
+
+    return _run_authoring_loop(
+        "plan", state,
+        prompt_fn=prompt_fn,
+        resume_prompt="Continue refining the design document.",
+        model=model, max_iterations=max_iterations, cooldown=cooldown, verbose=verbose,
+        dangerously_skip_permissions=dangerously_skip_permissions, max_budget_usd=max_budget_usd,
+    )
+
+
+def run_spec_loop(
+    state: StateManager,
+    name: str,
+    *,
+    model: str = "sonnet",
+    max_iterations: int = 5,
+    cooldown: int = 5,
+    user_prompt: str = "",
+    verbose: bool = False,
+    dangerously_skip_permissions: bool = False,
+    max_budget_usd: float | None = None,
+) -> PhaseState:
+    """Write or amend specs/<name>.spec.yaml until Claude is done and the spec passes its structural check."""
+    total = max_iterations
+
+    def prompt_fn(i: int, ps: PhaseState) -> str:
+        return assemble_spec_author_prompt(
+            state, name, iteration=i, total=total, user_prompt=user_prompt, phase_state=ps,
+        )
+
+    return _run_authoring_loop(
+        "spec", state,
+        prompt_fn=prompt_fn,
+        resume_prompt=f"Continue writing specs/{name}.spec.yaml.",
+        blockers_fn=lambda: specs_lib.authoring_blockers(state.project_dir, state.spec_dir, name),
+        model=model, max_iterations=max_iterations, cooldown=cooldown, verbose=verbose,
+        dangerously_skip_permissions=dangerously_skip_permissions, max_budget_usd=max_budget_usd,
+    )
 
 
 # ── Phase 2: Stories ──────────────────────────────────────────────────
