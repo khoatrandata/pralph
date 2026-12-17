@@ -407,6 +407,7 @@ def run_spec_loop(
 ) -> PhaseState:
     """Write or amend specs/<name>.spec.yaml until Claude is done and the spec passes its structural check."""
     total = max_iterations
+    spec_file = (state.spec_dir / f"{name}{specs_lib.SPEC_SUFFIX}").relative_to(state.project_dir)
 
     def prompt_fn(i: int, ps: PhaseState) -> str:
         return assemble_spec_author_prompt(
@@ -416,7 +417,7 @@ def run_spec_loop(
     return _run_authoring_loop(
         "spec", state,
         prompt_fn=prompt_fn,
-        resume_prompt=f"Continue writing specs/{name}.spec.yaml.",
+        resume_prompt=f"Continue writing {spec_file}.",
         blockers_fn=lambda: specs_lib.authoring_blockers(state.project_dir, state.spec_dir, name),
         model=model, max_iterations=max_iterations, cooldown=cooldown, verbose=verbose,
         dangerously_skip_permissions=dangerously_skip_permissions, max_budget_usd=max_budget_usd,

@@ -26,19 +26,32 @@ class Worktree:
     locked: bool = False
 
 
+def _worktree_path(block: str) -> str:
+    return next((line[len("worktree "):] for line in block.splitlines() if line.startswith("worktree ")), "")
+
+
 def linked_worktrees(repo: Path) -> list[Worktree]:
-    """Every worktree of the repository except its main checkout; none when ``repo`` is no repository."""
+    """The linked worktrees of the repository that ``repo`` is in, leaving out its main checkout and ``repo`` itself.
+
+    ``repo`` may be the main checkout or any linked worktree; each result belongs to the main checkout.
+    An empty list when ``repo`` is no repository.
+    """
     try:
         listing = git(repo, "worktree", "list", "--porcelain")
     except GitError:
         return []
+    blocks = listing.split("\n\n")
+    main = Path(_worktree_path(blocks[0])).resolve()  # git lists the main checkout first, wherever it runs
+    try:
+        caller = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()  # the worktree root, also from a subfolder
+    except GitError:  # a bare repository has no work tree
+        caller = Path(repo).resolve()
     found: list[Worktree] = []
-    for block in listing.split("\n\n")[1:]:  # the first block is the main checkout
-        lines = block.splitlines()
-        path = next((line[len("worktree "):] for line in lines if line.startswith("worktree ")), "")
-        if path:
-            locked = any(line == "locked" or line.startswith("locked ") for line in lines)
-            found.append(Worktree(Path(path).resolve(), repo, locked))
+    for block in blocks[1:]:
+        path = _worktree_path(block)
+        if path and Path(path).resolve() != caller:
+            locked = any(line == "locked" or line.startswith("locked ") for line in block.splitlines())
+            found.append(Worktree(Path(path).resolve(), main, locked))
     return found
 
 

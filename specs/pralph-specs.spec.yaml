@@ -5,6 +5,11 @@ description: Specs in the repo as requirements and decisions, the tests that ver
 paths:
   - pralph/specs.py
   - pralph/spec_cli.py
+  - pralph/worktree_check.py
+  - pralph/prompts/spec.py
+  - pralph/assembler.py
+  - pralph/loop.py
+  - pralph/cli.py
 requirements:
   - id: pralph-specs-001
     given: specs whose shape, ids, verifiers, parents and paths are all sound
@@ -234,7 +239,7 @@ requirements:
   - id: pralph-specs-026
     given: a spec whose requirements name tests that do not exist yet
     when: the authoring loop decides whether the spec is done
-    then: UNVERIFIED and VERIFIER problems do not block it, and only problems about that spec count, by its files or by ids that start with its name
+    then: UNVERIFIED and VERIFIER problems do not block it, and only problems about that spec count, never those of another spec whose name merely starts with it
     concern: correctness
     blast_radius: medium
     verified_by:
@@ -248,5 +253,32 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_spec_authoring.py
+    status: draft
+  - id: pralph-specs-028
+    given: a linked git worktree
+    when: why_kept judges it against the main checkout
+    then: it is removable only when it is clean, unlocked and every commit it holds is already in the main checkout, by ancestry, cherry-pick or squash merge
+    concern: correctness
+    blast_radius: high
+    verified_by:
+      - tests/test_worktree_check.py
+    status: draft
+  - id: pralph-specs-029
+    given: linked_worktrees called from the main checkout or from any linked worktree
+    when: it lists the worktrees
+    then: it returns every linked worktree except the caller's own, each tied to the main checkout, and none outside a repository
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_worktree_check.py
+    status: draft
+  - id: pralph-specs-030
+    given: a spec_dir in the project config
+    when: the project reads its spec folder
+    then: a folder inside the project is used, and the project root itself, an absolute, parent-escaping, blank or non-string value falls back to specs
+    concern: security
+    blast_radius: medium
+    verified_by:
+      - tests/test_specs.py
     status: draft
 decisions: []

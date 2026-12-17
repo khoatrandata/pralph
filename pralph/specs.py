@@ -14,7 +14,7 @@ breaks these rules.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -35,7 +35,7 @@ _NUMBER_WITH_UNIT_RE = re.compile(
     r"|\$\s*\d",
     re.IGNORECASE,
 )
-_CITED_ID_RE = re.compile(r"\b([a-z0-9]+(?:-[a-z0-9]+)*)-(\d{3,})\b")
+_CITED_ID_RE = re.compile(r"(?<![\w-])([a-z0-9]+(?:-[a-z0-9]+)*)-(\d{3,})(?![\w-])")  # whole ids, as _cites reads them
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,7 @@ class Problem:
     label: str  # SCHEMA, PAIR, REQUIREMENT, VERIFIER, UNVERIFIED, CONCERN, LENGTH, UNKNOWN, PARENT, PATHS
     where: str
     message: str
+    spec: str = ""  # the spec the problem is about
 
     def __str__(self) -> str:
         return f"{self.label}: {self.where}: {self.message}"
@@ -108,7 +109,7 @@ def spec_dir(project_dir: Path, configured: object = None) -> Path:
     rel = configured if isinstance(configured, str) and configured.strip() else "specs"
     root = project_dir.resolve()
     target = (root / rel).resolve()
-    return target if target == root or root in target.parents else root / "specs"
+    return target if root in target.parents else root / "specs"  # the project root itself is no spec folder
 
 
 def _text(value: object) -> str:
@@ -117,6 +118,12 @@ def _text(value: object) -> str:
 
 def _strings(value: object) -> tuple[str, ...]:
     return tuple(v.strip() for v in value if isinstance(v, str) and v.strip()) if isinstance(value, list) else ()
+
+
+def _items(data: dict, key: str) -> list:
+    """``data[key]`` when it is a list, else empty: a wrong shape is reported, not iterated."""
+    value = data.get(key)
+    return value if isinstance(value, list) else []
 
 
 def _schema_problems(data: object) -> list[str]:
@@ -131,7 +138,7 @@ def _schema_problems(data: object) -> list[str]:
     for key in ("paths", "requirements", "decisions"):
         if key in data and not isinstance(data[key], list):
             out.append(f"{key}: a list")
-    for i, req in enumerate(data.get("requirements") or []):
+    for i, req in enumerate(_items(data, "requirements")):
         if not isinstance(req, dict):
             out.append(f"requirements[{i}]: a mapping")
             continue
@@ -147,7 +154,7 @@ def _schema_problems(data: object) -> list[str]:
             out.append(f"{rid}: blast_radius is one of {', '.join(BLAST_RADII)}")
         if "verified_by" in req and not (isinstance(req["verified_by"], list) and all(isinstance(v, str) for v in req["verified_by"])):
             out.append(f"{rid}: verified_by is a list of paths")
-    for i, dec in enumerate(data.get("decisions") or []):
+    for i, dec in enumerate(_items(data, "decisions")):
         if not isinstance(dec, dict):
             out.append(f"decisions[{i}]: a mapping")
             continue
@@ -170,7 +177,7 @@ def _build(path: Path, data: dict) -> Spec:
             concern=r.get("concern", ""), blast_radius=r.get("blast_radius", "low"),
             verified_by=_strings(r.get("verified_by")), status=r.get("status", "draft"),
         )
-        for r in data.get("requirements") or []
+        for r in _items(data, "requirements")
     )
     decs = tuple(
         Decision(
@@ -178,7 +185,7 @@ def _build(path: Path, data: dict) -> Spec:
             choice=_text(d.get("choice")), constraint=_text(d.get("constraint")),
             revisit_when=_text(d.get("revisit_when")), requirements=_strings(d.get("requirements")),
         )
-        for d in data.get("decisions") or []
+        for d in _items(data, "decisions")
     )
     return Spec(
         name=_text(data.get("name")), path=path, description=_text(data.get("description")),
@@ -195,16 +202,17 @@ def load_specs(directory: Path) -> tuple[list[Spec], list[Problem]]:
         return specs, problems
     for path in sorted(directory.glob(f"*{SPEC_SUFFIX}")):
         where = path.name
+        stem = path.name[: -len(SPEC_SUFFIX)]
         try:
             data = yaml.safe_load(path.read_text())
         except (OSError, yaml.YAMLError) as e:
-            problems.append(Problem("SCHEMA", where, f"cannot read the file: {e}"))
+            problems.append(Problem("SCHEMA", where, f"cannot read the file: {e}", stem))
             continue
         errors = _schema_problems(data)
-        if not errors and data["name"] != path.name[: -len(SPEC_SUFFIX)]:
-            errors.append(f"name: must be the file stem '{path.name[: -len(SPEC_SUFFIX)]}'")
+        if not errors and data["name"] != stem:
+            errors.append(f"name: must be the file stem '{stem}'")
         if errors:
-            problems.extend(Problem("SCHEMA", where, e) for e in errors)
+            problems.extend(Problem("SCHEMA", where, e, stem) for e in errors)
             continue
         specs.append(_build(path, data))
     return specs, problems
@@ -226,16 +234,21 @@ def _check_pairs(directory: Path) -> list[Problem]:
     stems = {p.name[: -len(SPEC_SUFFIX)] for p in directory.glob(f"*{SPEC_SUFFIX}")}
     prose = {p.stem: p for p in directory.glob("*.md")}
     for stem in sorted(stems - prose.keys()):
-        out.append(Problem("PAIR", f"{stem}{SPEC_SUFFIX}", f"no {stem}.md beside it"))
+        out.append(Problem("PAIR", f"{stem}{SPEC_SUFFIX}", f"no {stem}.md beside it", stem))
     for stem in sorted(prose.keys() - stems):
-        out.append(Problem("PAIR", f"{stem}.md", f"no {stem}{SPEC_SUFFIX} beside it"))
+        out.append(Problem("PAIR", f"{stem}.md", f"no {stem}{SPEC_SUFFIX} beside it", stem))
     for stem, path in sorted(prose.items()):
         try:
             if path.read_text().lstrip().startswith("---"):
-                out.append(Problem("PAIR", path.name, "the prose opens with frontmatter"))
-        except OSError:
-            pass
+                out.append(Problem("PAIR", path.name, "the prose opens with frontmatter", stem))
+        except OSError as e:
+            out.append(Problem("PAIR", path.name, f"the prose cannot be read: {e.strerror or e}", stem))
     return out
+
+
+def _cites(text: str, req_id: str) -> bool:
+    """Whether ``text`` names ``req_id`` as a whole id: ``demo-0012`` and ``x-demo-001`` do not cite ``demo-001``."""
+    return re.search(rf"(?<![\w-]){re.escape(req_id)}(?![\w-])", text) is not None
 
 
 def _verifier_fault(project_dir: Path, req_id: str, entry: str) -> str | None:
@@ -245,7 +258,7 @@ def _verifier_fault(project_dir: Path, req_id: str, entry: str) -> str | None:
     if not rel or Path(rel).is_absolute() or ".." in Path(rel).parts or not path.is_file():
         return f"{entry} is no file in the project"
     try:
-        return None if req_id in path.read_text(errors="replace") else f"{rel} does not contain {req_id}"
+        return None if _cites(path.read_text(errors="replace"), req_id) else f"{rel} does not contain {req_id}"
     except OSError:
         return f"{rel} cannot be read"
 
@@ -298,7 +311,8 @@ def _check_spec(project_dir: Path, spec: Spec, specs: list[Spec], known_ids: set
             chain, node = {spec.name}, names[spec.parent]
             while True:
                 if node.name in chain:
-                    out.append(Problem("PARENT", spec.path.name, f"{spec.name} is its own ancestor"))
+                    detail = "is its own ancestor" if node.name == spec.name else f"has a parent chain that loops at {node.name}"
+                    out.append(Problem("PARENT", spec.path.name, f"{spec.name} {detail}"))
                     break
                 chain.add(node.name)
                 if not node.parent or node.parent not in names:
@@ -324,9 +338,10 @@ def _check_cited_ids(project_dir: Path, specs: list[Spec], known_ids: set[str]) 
             text = (project_dir / rel).read_text(errors="replace")
         except OSError:
             continue
-        for match in sorted(set(_CITED_ID_RE.finditer(text)), key=lambda m: m.group(0)):
-            if match.group(1) in names and match.group(0) not in known_ids:
-                out.append(Problem("UNKNOWN", rel, f"cites {match.group(0)}, which {match.group(1)}.spec.yaml does not list"))
+        cited = {m.group(0): m.group(1) for m in _CITED_ID_RE.finditer(text)}  # id -> spec name, once per id
+        for cited_id, spec_name in sorted(cited.items()):
+            if spec_name in names and cited_id not in known_ids:
+                out.append(Problem("UNKNOWN", rel, f"cites {cited_id}, which {spec_name}.spec.yaml does not list", spec_name))
     return out
 
 
@@ -338,18 +353,12 @@ def check(project_dir: Path, directory: Path) -> list[Problem]:
     problems += _check_pairs(directory)
     known_ids = {r.id for s in specs for r in s.requirements} | {d.id for s in specs for d in s.decisions}
     for spec in specs:
-        problems.extend(_check_spec(project_dir, spec, specs, known_ids))
+        problems.extend(replace(p, spec=spec.name) for p in _check_spec(project_dir, spec, specs, known_ids))
     problems.extend(_check_cited_ids(project_dir, specs, known_ids))
     return problems
 
 
 AUTHORING_DEFERRED_LABELS = ("UNVERIFIED", "VERIFIER")  # tests for behaviour that is not built yet come later
-
-
-def _about(problem: Problem, name: str) -> bool:
-    """Whether a problem concerns the spec ``name``: its files, or an id that starts with its name."""
-    in_files = problem.where.split(":")[0] in (f"{name}{SPEC_SUFFIX}", f"{name}.md")
-    return in_files or re.search(rf"(?<![\w-]){re.escape(name)}-", problem.message) is not None
 
 
 def authoring_blockers(project_dir: Path, directory: Path, name: str) -> list[str]:
@@ -361,7 +370,7 @@ def authoring_blockers(project_dir: Path, directory: Path, name: str) -> list[st
         return [f"{name}{SPEC_SUFFIX} was not written"]
     return [
         str(p) for p in check(project_dir, directory)
-        if _about(p, name) and p.label not in AUTHORING_DEFERRED_LABELS
+        if p.spec == name and p.label not in AUTHORING_DEFERRED_LABELS
     ]
 
 
@@ -445,8 +454,8 @@ def stale(project_dir: Path, specs: list[Spec]) -> list[Staleness]:
 # -- scaffolding --
 
 SPEC_TEMPLATE = """\
-name: {name}
-title: {title}
+name: "{name}"
+title: "{title}"
 owner: ""
 description: One sentence on what this spec covers.
 paths: []

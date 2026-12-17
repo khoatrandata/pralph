@@ -147,6 +147,24 @@ def test_a_short_spec_name_does_not_claim_other_specs_ids(tmp_path):  # pralph-s
     assert specs_lib.authoring_blockers(tmp_path, directory, "a") == []
 
 
+def test_a_spec_whose_name_extends_this_one_does_not_block_it(tmp_path):  # pralph-specs-026
+    directory = tmp_path / "specs"
+    write_spec(directory, spec_data("foo"))
+    write_spec(directory, spec_data("foo-bar", concern="speed"))  # its SCHEMA message names foo-bar-001
+    assert specs_lib.authoring_blockers(tmp_path, directory, "foo") == []
+    assert len(specs_lib.authoring_blockers(tmp_path, directory, "foo-bar")) == 1
+
+
+def test_a_problem_found_in_a_test_file_blocks_the_spec_it_cites(tmp_path):  # pralph-specs-026
+    directory = tmp_path / "specs"
+    write_spec(directory, spec_data("foo"))
+    write_spec(directory, spec_data("foo-bar"))
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text("# foo-bar-007\n")
+    assert specs_lib.authoring_blockers(tmp_path, directory, "foo") == []
+    assert [b.split(":")[0] for b in specs_lib.authoring_blockers(tmp_path, directory, "foo-bar")] == ["UNKNOWN"]
+
+
 def test_the_phase_is_recorded_as_spec(jsonl_state, monkeypatch):  # pralph-specs-024
     ScriptedClaude(monkeypatch, writes(jsonl_state.spec_dir, spec_data(), NOT_DONE), lambda: DONE)
     run_spec(jsonl_state)

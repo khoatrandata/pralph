@@ -1,4 +1,4 @@
-"""Prompt sections that carry the project's specs into story extraction, implementation and review."""
+"""Prompts for specs: the sections that carry them into story extraction, implementation and review, and the authoring prompts."""
 
 SPEC_STORIES_SECTION = """\
 

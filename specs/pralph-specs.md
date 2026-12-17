@@ -10,4 +10,4 @@ Requirements are written from the intended behaviour and from incidents. The cod
 
 A story names the requirements it implements in a `requirements` list. The implement and review prompts then carry those requirements, and `pralph spec uncovered` lists the live ones that no story names.
 
-`pralph spec write <name>` has Claude write or amend a spec. The loop ends when Claude signals completion and the spec passes its check, leaving out the verifier problems of tests that the implementation still has to write.
+`pralph spec write <name>` has Claude write or amend a spec. The loop ends when Claude signals completion and the spec passes its check, leaving out the verifier problems of tests that the implementation still has to write. Authoring does not write those tests: `spec check` reports `UNVERIFIED` and `VERIFIER` until they exist.

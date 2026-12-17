@@ -5,6 +5,8 @@ Requirement ids that these tests cite belong to specs/pralph-specs.spec.yaml.
 
 from __future__ import annotations
 
+import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -189,9 +191,8 @@ def test_requirements_for_story_keeps_the_cited_order_and_skips_unknown(tmp_path
 
 
 def git(root: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True,
-                   env={"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-                        "GIT_COMMITTER_EMAIL": "t@t", "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": str(root)})
+    author = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=root, check=True, capture_output=True, env={**os.environ, **author})
 
 
 def test_a_spec_is_stale_when_its_paths_change_after_it(tmp_path):  # pralph-specs-015
@@ -201,11 +202,11 @@ def test_a_spec_is_stale_when_its_paths_change_after_it(tmp_path):  # pralph-spe
     git(tmp_path, "init", "-q")
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "-q", "-m", "spec and code")
-    spec = specs_lib.load_specs(tmp_path / "specs")[0]
-    assert specs_lib.stale(tmp_path, spec) == []
+    specs = specs_lib.load_specs(tmp_path / "specs")[0]
+    assert specs_lib.stale(tmp_path, specs) == []
     (tmp_path / "src" / "a.py").write_text("2\n")
     git(tmp_path, "commit", "-q", "-am", "change the code")
-    found = specs_lib.stale(tmp_path, spec)
+    found = specs_lib.stale(tmp_path, specs)
     assert [(s.spec.name, len(s.commits)) for s in found] == [("demo", 1)]
     assert "change the code" in found[0].commits[0]
 
@@ -220,8 +221,7 @@ def test_scaffold_writes_a_pair_that_checks_except_for_its_verifier(tmp_path):  
         specs_lib.scaffold(tmp_path / "specs", "Bad Name")
 
 
-def test_spec_check_exits_non_zero_on_a_problem_and_zero_when_clean(tmp_path, monkeypatch):  # pralph-specs-017
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+def test_spec_check_exits_non_zero_on_a_problem_and_zero_when_clean(tmp_path):  # pralph-specs-017
     write_spec(tmp_path, requirements=[req()])
     runner = CliRunner()
     bad = runner.invoke(main, ["--project-dir", str(tmp_path), "spec", "check"])
@@ -229,3 +229,85 @@ def test_spec_check_exits_non_zero_on_a_problem_and_zero_when_clean(tmp_path, mo
     write_test(tmp_path)
     good = runner.invoke(main, ["--project-dir", str(tmp_path), "spec", "check"])
     assert good.exit_code == 0 and "Specs hold" in good.output
+
+
+def test_a_verifier_must_cite_the_whole_id(tmp_path):  # pralph-specs-006
+    write_test(tmp_path, "# demo-0012 and x-demo-001 and demo-001-extra\n")
+    write_spec(tmp_path, requirements=[req()])
+    problems = specs_lib.check(tmp_path, tmp_path / "specs")
+    assert sorted(p.label for p in problems) == ["UNKNOWN", "VERIFIER"]  # demo-0012 is also a cited id the spec lacks
+    assert any("does not contain demo-001" in p.message for p in problems)
+    spec = specs_lib.load_specs(tmp_path / "specs")[0][0]
+    assert specs_lib.requirement_state(tmp_path, spec.requirements[0]) == "failing"
+
+
+@pytest.mark.parametrize("cited", ["# demo-001", "(demo-001)", "demo-001.", "'demo-001'", "demo-001\n"])
+def test_a_whole_id_in_any_ordinary_context_counts(tmp_path, cited):  # pralph-specs-006
+    write_test(tmp_path, f"{cited}\n")
+    write_spec(tmp_path, requirements=[req()])
+    assert labels(tmp_path) == []
+
+
+@pytest.mark.parametrize("key", ["requirements", "decisions", "paths"])
+def test_a_scalar_where_a_list_belongs_is_a_schema_problem_not_a_crash(tmp_path, key):  # pralph-specs-002
+    path = write_spec(tmp_path)
+    data = yaml.safe_load(path.read_text())
+    data[key] = 5
+    path.write_text(yaml.safe_dump(data))
+    problems = specs_lib.check(tmp_path, tmp_path / "specs")
+    assert [(p.label, p.message) for p in problems] == [("SCHEMA", f"{key}: a list")]
+
+
+def test_an_id_cited_many_times_is_reported_once(tmp_path):  # pralph-specs-010
+    write_test(tmp_path, "# demo-001\n# demo-042 demo-042 demo-042\n")
+    write_spec(tmp_path, requirements=[req()])
+    assert labels(tmp_path) == ["UNKNOWN"]
+
+
+def test_a_parent_loop_above_a_spec_names_the_loop_not_the_spec(tmp_path):  # pralph-specs-011
+    write_spec(tmp_path, "a", extra={"parent": "b"})
+    write_spec(tmp_path, "b", extra={"parent": "c"})
+    write_spec(tmp_path, "c", extra={"parent": "b"})
+    messages = {p.where: p.message for p in specs_lib.check(tmp_path, tmp_path / "specs") if p.label == "PARENT"}
+    assert messages["a.spec.yaml"] == "a has a parent chain that loops at b"
+    assert messages["b.spec.yaml"] == "b is its own ancestor"
+    assert messages["c.spec.yaml"] == "c is its own ancestor"
+
+
+def test_prose_that_cannot_be_read_is_a_pair_problem(tmp_path):  # pralph-specs-003
+    write_spec(tmp_path, prose=False)
+    (tmp_path / "specs" / "demo.md").mkdir()  # a directory cannot be read as prose
+    problems = specs_lib.check(tmp_path, tmp_path / "specs")
+    assert [(p.label, p.where) for p in problems] == [("PAIR", "demo.md")]
+    assert "cannot be read" in problems[0].message
+
+
+@pytest.mark.parametrize("name", ["yes", "no", "on", "off", "null", "true", "123", "1e3"])
+def test_scaffold_writes_names_that_yaml_would_read_as_other_types(tmp_path, name):  # pralph-specs-016
+    specs_lib.scaffold(tmp_path / "specs", name)
+    assert labels(tmp_path) == ["VERIFIER"]
+    assert specs_lib.load_specs(tmp_path / "specs")[0][0].name == name
+
+
+def test_state_spec_dir_follows_the_config_and_stays_inside_the_project(jsonl_state):  # pralph-specs-030
+    config = jsonl_state.state_dir / "config.json"
+    assert jsonl_state.spec_dir == jsonl_state.project_dir / "specs"
+    config.write_text(json.dumps({"spec_dir": "docs/specs"}))
+    assert jsonl_state.spec_dir == jsonl_state.project_dir / "docs" / "specs"
+    for outside in ("../elsewhere", str(jsonl_state.project_dir.parent / "elsewhere"), "docs/../../x"):
+        config.write_text(json.dumps({"spec_dir": outside}))
+        assert jsonl_state.spec_dir == jsonl_state.project_dir / "specs", outside
+    for unusable in ("", "  ", 7, None):
+        config.write_text(json.dumps({"spec_dir": unusable}))
+        assert jsonl_state.spec_dir == jsonl_state.project_dir / "specs", unusable
+
+
+def test_an_id_followed_by_more_name_is_no_citation(tmp_path):  # pralph-specs-010
+    write_test(tmp_path, "# demo-001 demo-042-extra x-demo-042\n")
+    write_spec(tmp_path, requirements=[req()])
+    assert labels(tmp_path) == []
+
+
+def test_the_project_root_is_no_spec_folder(tmp_path):  # pralph-specs-030
+    assert specs_lib.spec_dir(tmp_path, ".") == tmp_path.resolve() / "specs"
+    assert specs_lib.spec_dir(tmp_path, "docs/..") == tmp_path.resolve() / "specs"
