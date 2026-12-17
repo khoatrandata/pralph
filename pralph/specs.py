@@ -360,10 +360,21 @@ def format_requirement(req: Requirement) -> str:
     )
 
 
+def cited_ids(story_metadata: dict) -> list[str]:
+    """The requirement ids a story names in its ``requirements`` metadata."""
+    value = story_metadata.get("requirements")
+    return [v.strip() for v in value if isinstance(v, str) and v.strip()] if isinstance(value, list) else []
+
+
 def requirements_for_story(specs: list[Spec], ids: list[str]) -> list[tuple[Spec, Requirement]]:
     """The requirements a story cites, in the order cited; unknown ids are left out."""
     by_id = {r.id: (s, r) for s in specs for r in s.requirements}
     return [by_id[i] for i in ids if i in by_id]
+
+
+def uncovered(specs: list[Spec], cited: set[str]) -> list[tuple[Spec, Requirement]]:
+    """Live requirements that no story cites."""
+    return [(s, r) for s in specs for r in s.live_requirements() if r.id not in cited]
 
 
 # -- staleness --

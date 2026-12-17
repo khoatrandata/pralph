@@ -159,4 +159,58 @@ requirements:
     verified_by:
       - tests/test_specs.py
     status: draft
+  - id: pralph-specs-018
+    given: a story that names requirement ids in its requirements metadata
+    when: its implement prompt is built
+    then: the prompt holds the text of those requirements and the rules for working to a spec; a story that names none gets no spec section
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-019
+    given: a story that names requirement ids
+    when: its review prompt is built
+    then: the prompt holds those requirements and the conformance rules, after any project review guidelines
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-020
+    given: a project with a live requirement
+    when: the stories prompt is built
+    then: it lists the live requirements that no story names and asks each story to name its requirements; with no live requirement it adds nothing
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-021
+    given: a story that names a requirement id that no spec lists
+    when: its implement prompt is built
+    then: the prompt names the id as in no spec, and a story that names only such ids still gets the note
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-022
+    given: live requirements that no story names
+    when: pralph spec uncovered runs
+    then: it lists each one and exits 1, and says every requirement has a story and exits 0 when none is left
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-023
+    given: a story's requirements metadata that is not a list, or a list with blank or non-string entries
+    when: the ids are read
+    then: only the non-blank strings of a list are returned
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
 decisions: []

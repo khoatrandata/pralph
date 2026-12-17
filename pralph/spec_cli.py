@@ -11,16 +11,24 @@ from pralph import specs as specs_lib
 from pralph.state import ProjectNotInitializedError, StateManager
 
 
+def _state(ctx: click.Context) -> StateManager | None:
+    """The project's state, or None before ``pralph plan``: specs need no backlog."""
+    project_dir = Path(ctx.obj["project_dir"]).resolve()
+    if not (project_dir / ".pralph" / "project.json").is_file():
+        return None
+    try:
+        return StateManager(str(project_dir), readonly=True)
+    except ProjectNotInitializedError:
+        return None
+
+
 def _directory(ctx: click.Context) -> tuple[Path, Path]:
     """(project dir, spec dir) for the invoked project."""
+    state = _state(ctx)
+    if state is not None:
+        return state.project_dir, state.spec_dir
     project_dir = Path(ctx.obj["project_dir"]).resolve()
-    configured = None  # specs need no backlog: an uninitialized project uses specs/
-    if (project_dir / ".pralph" / "project.json").is_file():
-        try:
-            configured = StateManager(str(project_dir), readonly=True).get_config("spec_dir")
-        except ProjectNotInitializedError:
-            pass
-    return project_dir, specs_lib.spec_dir(project_dir, configured)
+    return project_dir, specs_lib.spec_dir(project_dir)
 
 
 @click.group()
@@ -64,6 +72,23 @@ def list_cmd(ctx, name, show_retired):
     for req in found.requirements:
         if req.live or show_retired:
             click.echo(f"[{specs_lib.requirement_state(project_dir, req)}] {specs_lib.format_requirement(req)}\n")
+
+
+@spec.command("uncovered")
+@click.pass_context
+def uncovered_cmd(ctx):
+    """List live requirements that no story cites in its requirements."""
+    _, directory = _directory(ctx)
+    state = _state(ctx)
+    cited = {i for s in state.load_stories() for i in specs_lib.cited_ids(s.metadata)} if state else set()
+    specs, _ = specs_lib.load_specs(directory)
+    found = specs_lib.uncovered(specs, cited)
+    if not found:
+        click.echo("Every live requirement has a story.")
+        return
+    for _, req in found:
+        click.echo(f"{req.id}: {req.then}")
+    raise SystemExit(1)
 
 
 @spec.command("stale")
