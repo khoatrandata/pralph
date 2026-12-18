@@ -5,6 +5,7 @@ description: Specs in the repo as requirements and decisions, the tests that ver
 paths:
   - pralph/specs.py
   - pralph/spec_cli.py
+  - pralph/spec_page.py
   - pralph/worktree_check.py
   - pralph/prompts/spec.py
   - pralph/assembler.py
@@ -298,5 +299,23 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-033
+    given: a spec in the project
+    when: pralph spec page runs for it
+    then: it writes one standalone HTML page with each requirement's state, the counts per state, the decisions and the prose, lists retired requirements only with --all, and fails on an unknown name
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_page.py
+    status: draft
+  - id: pralph-specs-034
+    given: a spec whose text holds markup, such as a script tag or an image with an event handler
+    when: its page is written
+    then: nothing from the spec is passed through as markup, the page loads nothing from outside, and the browser opens only with --open
+    concern: security
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_page.py
     status: draft
 decisions: []

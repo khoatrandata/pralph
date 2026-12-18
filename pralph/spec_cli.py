@@ -1,13 +1,14 @@
-"""``pralph spec``: check, list, scaffold and age-check the specs in the repo."""
+"""``pralph spec``: check, list, render, scaffold and age-check the specs in the repo."""
 
 from __future__ import annotations
 
 import json
+import webbrowser
 from pathlib import Path
 
 import click
 
-from pralph import specs as specs_lib
+from pralph import spec_page, specs as specs_lib
 from pralph.state import ProjectNotInitializedError, StateManager
 
 
@@ -72,6 +73,27 @@ def list_cmd(ctx, name, show_retired):
     for req in found.requirements:
         if req.live or show_retired:
             click.echo(f"[{specs_lib.requirement_state(project_dir, req)}] {specs_lib.format_requirement(req)}\n")
+
+
+@spec.command("page")
+@click.argument("name")
+@click.option("--out", "out", type=click.Path(dir_okay=False, path_type=Path), help="File to write [default: .pralph/spec-pages/<name>.html]")
+@click.option("--all", "show_retired", is_flag=True, help="Include retired requirements")
+@click.option("--open", "open_it", is_flag=True, help="Open the page in the browser")
+@click.pass_context
+def page_cmd(ctx, name, out, show_retired, open_it):
+    """Write one spec as a standalone HTML page: requirements with their state, decisions and prose."""
+    project_dir, directory = _directory(ctx)
+    specs, _ = specs_lib.load_specs(directory)
+    found = specs_lib.find_spec(specs, name)
+    if found is None:
+        raise click.ClickException(f"no spec named {name} in {directory}")
+    target = (out or project_dir / ".pralph" / "spec-pages" / f"{name}.html").resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(spec_page.render(project_dir, found, include_retired=show_retired))
+    click.echo(f"Wrote {target}")
+    if open_it:
+        webbrowser.open(target.as_uri())
 
 
 @spec.command("uncovered")
