@@ -20,7 +20,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-002
     given: a .spec.yaml with a missing required field, an unknown concern or status, a name that is not its file stem, or a scalar where a list belongs
     when: the check runs
@@ -29,7 +29,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-003
     given: a .spec.yaml with no .md beside it, a .md with no .spec.yaml, prose that opens with frontmatter, or prose that cannot be read
     when: the check runs
@@ -38,7 +38,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-004
     given: a requirement id that does not start with its spec's name, or an id used twice in one spec
     when: the check runs
@@ -47,7 +47,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-005
     given: a requirement that is not retired and has no verified_by entry
     when: the check runs
@@ -56,7 +56,7 @@ requirements:
     blast_radius: high
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-006
     given: a verified_by entry that names no file in the project, a path that leaves the project, or a file that does not cite the requirement's id as a whole id
     when: the check runs
@@ -65,7 +65,7 @@ requirements:
     blast_radius: high
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-007
     given: a performance, freshness, cost or reliability requirement whose then states no number with a unit
     when: the check runs
@@ -74,7 +74,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-008
     given: a requirement whose given or then has more than 300 characters
     when: the check runs
@@ -83,7 +83,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-009
     given: a decision whose id is not <spec>-DNN, or whose requirements list names an id no spec has
     when: the check runs
@@ -92,7 +92,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-010
     given: a test file that cites <spec>-NNN for a spec that exists and has no such requirement
     when: the check runs
@@ -101,7 +101,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-011
     given: a spec whose parent names no spec, or a chain of parents that loops
     when: the check runs
@@ -110,7 +110,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-012
     given: a spec whose paths name a missing path, an absolute path or a path with ..
     when: the check runs
@@ -119,7 +119,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-013
     given: a live requirement
     when: its state is read
@@ -128,7 +128,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-014
     given: a story that cites requirement ids
     when: its requirements are looked up
@@ -137,7 +137,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-015
     given: a git history in which a spec's covered paths changed after its .spec.yaml or .md last did
     when: pralph spec stale runs
@@ -146,7 +146,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-016
     given: a new spec name
     when: pralph spec new runs
@@ -155,7 +155,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-017
     given: specs with and without problems
     when: pralph spec check runs
@@ -164,7 +164,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-018
     given: a story that names requirement ids in its requirements metadata
     when: its implement prompt is built
@@ -173,7 +173,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_spec_prompts.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-019
     given: a story that names requirement ids
     when: its review prompt is built
@@ -182,7 +182,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_spec_prompts.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-020
     given: a project with a live requirement
     when: the stories prompt is built
@@ -191,7 +191,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_spec_prompts.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-021
     given: a story that names a requirement id that no spec lists
     when: its implement prompt is built
@@ -200,7 +200,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_spec_prompts.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-022
     given: live requirements that no story names
     when: pralph spec uncovered runs
@@ -209,7 +209,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_spec_prompts.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-023
     given: a story's requirements metadata that is not a list, or a list with blank or non-string entries
     when: the ids are read
@@ -218,7 +218,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_spec_prompts.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-024
     given: a spec-authoring run in which Claude signals completion
     when: the spec is missing, or breaks the check outside its verifier problems
@@ -227,7 +227,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_spec_authoring.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-025
     given: pralph spec write for a spec name
     when: an iteration prompt is built
@@ -236,7 +236,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_spec_authoring.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-026
     given: a spec whose requirements name tests that do not exist yet
     when: the authoring loop decides whether the spec is done
@@ -245,7 +245,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_spec_authoring.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-027
     given: pralph spec write with a spec name
     when: it runs
@@ -254,7 +254,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_spec_authoring.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-028
     given: a linked git worktree
     when: why_kept judges it against the main checkout
@@ -263,7 +263,7 @@ requirements:
     blast_radius: high
     verified_by:
       - tests/test_worktree_check.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-029
     given: linked_worktrees called from the main checkout, a linked worktree, a subfolder of either, or a bare repository
     when: it lists the worktrees
@@ -272,7 +272,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_worktree_check.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-030
     given: a spec_dir in the project config
     when: the project reads its spec folder
@@ -281,7 +281,7 @@ requirements:
     blast_radius: medium
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-031
     given: a repository with linked git worktrees, or none, or a folder that is no repository
     when: pralph worktrees runs
@@ -290,7 +290,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_worktree_check.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-032
     given: specs in the project
     when: pralph spec list or pralph spec check --json runs
@@ -299,7 +299,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_specs.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-033
     given: a spec in the project
     when: pralph spec page runs for it
@@ -308,7 +308,7 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_spec_page.py
-    status: draft
+    status: confirmed
   - id: pralph-specs-034
     given: a spec whose text holds markup, such as a script tag or an image with an event handler
     when: its page is written
@@ -317,5 +317,5 @@ requirements:
     blast_radius: low
     verified_by:
       - tests/test_spec_page.py
-    status: draft
+    status: confirmed
 decisions: []
