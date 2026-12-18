@@ -79,6 +79,7 @@ article.card { scroll-margin-top: 56px; }
 .prose p, .prose li { font-size: 13px; line-height: 1.6; } .prose ul { margin: 6px 0; padding-left: 20px; }
 """ % {"dark": _DARK}
 
+
 def _esc(text: object) -> str:
     return html.escape(str(text), quote=True)
 
