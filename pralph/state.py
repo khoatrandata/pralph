@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from pralph import specs as specs_lib
 from pralph.file_state import FileStateMixin
 
 # Map file patterns to domain names for auto-detection.
@@ -297,6 +298,11 @@ class _BaseStateManager(FileStateMixin):
         if key in home_cfg:
             return home_cfg[key]
         return default
+
+    @property
+    def spec_dir(self) -> Path:
+        """Folder of the project's specs: config ``spec_dir``, default ``specs/``, never outside the project."""
+        return specs_lib.spec_dir(self.project_dir, self.get_config("spec_dir"))
 
     @property
     def global_compound(self) -> bool:

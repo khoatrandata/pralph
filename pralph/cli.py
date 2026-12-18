@@ -9,10 +9,13 @@ import click
 
 from pralph import __version__
 from pralph.compound import run_compound
-from pralph.loop import run_add, run_ideate_loop, run_implement_loop, run_justloop, run_plan_loop, run_refine, run_stories_loop, run_webgen_loop
+from pralph import specs as specs_lib
+from pralph.loop import run_add, run_ideate_loop, run_implement_loop, run_justloop, run_plan_loop, run_refine, run_spec_loop, run_stories_loop, run_webgen_loop
 from pralph.viewer import run_viewer
 from pralph.models import PhaseState, Story, StoryStatus
+from pralph.spec_cli import spec
 from pralph.state import ProjectNotInitializedError, StateManager, detect_branch_ticket
+from pralph.worktree_check import linked_worktrees, why_kept
 from pralph.report import (
     BUILTIN_QUERIES, gather_report_data, read_project_id, read_storage_backend,
     run_builtin_query,
@@ -53,6 +56,24 @@ def _get_state(ctx: click.Context, *, readonly: bool = False) -> StateManager:
         raise SystemExit(1)
 
 
+def _open_project(ctx: click.Context, name: str | None) -> StateManager:
+    """The project's StateManager, creating the project on first run.
+
+    A first run takes ``name`` or derives one from the branch ticket or the directory name.
+    """
+    project_dir = ctx.obj["project_dir"]
+    config_path = os.path.join(project_dir, ".pralph", "project.json")
+    if not os.path.exists(config_path) and not name:
+        branch_ticket = detect_branch_ticket(project_dir)
+        if not sys.stdin.isatty():
+            name = branch_ticket or os.path.basename(project_dir)
+            click.echo(f"  Auto-derived project name: {name}")
+        else:
+            default = branch_ticket or os.path.basename(project_dir)
+            name = click.prompt("Project name (used as ID across sessions)", default=default)
+    return StateManager(project_dir, project_name=name, domains=ctx.obj.get("domains"))
+
+
 def _reset_phase(state: StateManager, phase: str) -> None:
     """Reset a phase's state so it runs from scratch."""
     state.save_phase_state(PhaseState(phase=phase))
@@ -73,7 +94,8 @@ class OrderedGroup(click.Group):
     SECTIONS = [
         ("Workflow", ["plan", "stories", "webgen", "implement"]),
         ("Replan", ["add", "ideate", "refine", "edit"]),
-        ("Tools", ["justloop", "compound", "compact-index", "reset-errors", "viewer", "query"]),
+        ("Specs", ["spec"]),
+        ("Tools", ["justloop", "compound", "compact-index", "reset-errors", "viewer", "worktrees", "query"]),
     ]
 
     def list_commands(self, ctx):
@@ -122,6 +144,9 @@ def main(ctx, model, max_iterations, max_budget_usd, cooldown, verbose, project_
         click.echo(ctx.get_help())
 
 
+main.add_command(spec)
+
+
 @main.command()
 @click.option("--name", default=None, help="Project name (required on first run, e.g. 'myapp')")
 @click.option("--prompt", default=None, help="Guidance for design doc creation")
@@ -130,20 +155,7 @@ def main(ctx, model, max_iterations, max_budget_usd, cooldown, verbose, project_
 @click.pass_context
 def plan(ctx, name, prompt, prompt_file, reset):
     """Phase 1: Create/refine a design document."""
-    project_dir = ctx.obj["project_dir"]
-    config_path = os.path.join(project_dir, ".pralph", "project.json")
-
-    # On first run, require --name or derive from branch ticket / directory name
-    if not os.path.exists(config_path) and not name:
-        branch_ticket = detect_branch_ticket(project_dir)
-        if not sys.stdin.isatty():
-            name = branch_ticket or os.path.basename(project_dir)
-            click.echo(f"  Auto-derived project name: {name}")
-        else:
-            default = branch_ticket or os.path.basename(project_dir)
-            name = click.prompt("Project name (used as ID across sessions)", default=default)
-
-    state = StateManager(project_dir, project_name=name, domains=ctx.obj.get("domains"))
+    state = _open_project(ctx, name)
     if reset:
         _reset_phase(state, "plan")
     # If .pralph/plan-prompt.md exists, don't require a CLI prompt
@@ -165,6 +177,47 @@ def plan(ctx, name, prompt, prompt_file, reset):
         dangerously_skip_permissions=ctx.obj["dangerously_skip_permissions"],
         max_budget_usd=ctx.obj["max_budget_usd"],
     )
+
+
+@spec.command("write")
+@click.argument("spec_name")
+@click.option("--project-name", default=None, help="Project name on a first run [default: derived]")
+@click.option("--prompt", default=None, help="What the spec should say, or what to change in it")
+@click.option("--prompt-file", default=None, type=click.Path(), help="Read the request from a file")
+@click.pass_context
+def spec_write(ctx, spec_name, project_name, prompt, prompt_file):
+    """Write or amend specs/SPEC_NAME.spec.yaml with Claude, until the spec passes its check."""
+    if not specs_lib.is_valid_name(spec_name):
+        raise click.BadParameter("a spec name is lowercase kebab-case", param_hint="'SPEC_NAME'")
+    state = _open_project(ctx, project_name)
+    _reset_phase(state, "spec")  # every call is a new request
+    if not prompt and not prompt_file and state.read_phase_prompt("spec"):
+        prompt = ""  # the assembler uses .pralph/spec-prompt.md
+    else:
+        prompt = _resolve_prompt(prompt, "Spec request", file_value=prompt_file)
+    click.echo(f"pralph spec write {spec_name} — max {ctx.obj['max_iterations']} iterations")
+    click.echo(f"  project: {state.project_id}")
+    click.echo(f"  model: {ctx.obj['model']}")
+
+    run_spec_loop(
+        state,
+        spec_name,
+        model=ctx.obj["model"],
+        max_iterations=ctx.obj["max_iterations"],
+        cooldown=ctx.obj["cooldown"],
+        user_prompt=prompt,
+        verbose=ctx.obj["verbose"],
+        dangerously_skip_permissions=ctx.obj["dangerously_skip_permissions"],
+        max_budget_usd=ctx.obj["max_budget_usd"],
+    )
+    open_items = specs_lib.authoring_blockers(state.project_dir, state.spec_dir, spec_name)
+    if open_items:
+        click.echo(click.style(f"\n  {spec_name} is not ready:", fg="red"))
+        for line in open_items:
+            click.echo(f"    {line}")
+        raise SystemExit(1)
+    click.echo(click.style(f"\n  {spec_name} passes its check.", fg="green")
+               + " Run `pralph spec check` for the verifiers still to write.")
 
 
 @main.command()
@@ -931,6 +984,20 @@ def viewer(ctx, port, no_open):
     click.echo(f"  project: {state.project_id}")
     click.echo(f"  stories: {len(stories)}")
     run_viewer(state, port=port, open_browser=not no_open)
+
+
+@main.command()
+@click.pass_context
+def worktrees(ctx):
+    """List the repository's linked git worktrees and whether each can be removed without losing work."""
+    found = linked_worktrees(Path(ctx.obj["project_dir"]))
+    if not found:
+        click.echo("No linked worktrees.")
+        return
+    for worktree in found:
+        reason = why_kept(worktree)
+        verdict = click.style("removable", fg="green") if not reason else click.style(f"kept, {reason}", fg="yellow")
+        click.echo(f"{worktree.path}: {verdict}")
 
 
 # ── Built-in queries for pralph query ────────────────────────────────

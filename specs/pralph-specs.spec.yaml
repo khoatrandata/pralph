@@ -1,0 +1,321 @@
+name: pralph-specs
+title: Spec system
+owner: ""
+description: Specs in the repo as requirements and decisions, the tests that verify them, and the check that keeps them in step.
+paths:
+  - pralph/specs.py
+  - pralph/spec_cli.py
+  - pralph/spec_page.py
+  - pralph/worktree_check.py
+  - pralph/prompts/spec.py
+  - pralph/assembler.py
+  - pralph/loop.py
+  - pralph/cli.py
+requirements:
+  - id: pralph-specs-001
+    given: specs whose shape, ids, verifiers, parents and paths are all sound
+    when: pralph spec check runs
+    then: it reports no problem and exits 0
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-002
+    given: a .spec.yaml with a missing required field, an unknown concern or status, a name that is not its file stem, or a scalar where a list belongs
+    when: the check runs
+    then: it fails with SCHEMA naming the file and the field, and never crashes
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-003
+    given: a .spec.yaml with no .md beside it, a .md with no .spec.yaml, prose that opens with frontmatter, or prose that cannot be read
+    when: the check runs
+    then: it fails with PAIR naming the file
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-004
+    given: a requirement id that does not start with its spec's name, or an id used twice in one spec
+    when: the check runs
+    then: it fails with REQUIREMENT naming the id
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-005
+    given: a requirement that is not retired and has no verified_by entry
+    when: the check runs
+    then: it fails with UNVERIFIED naming the id; a retired requirement needs no verifier
+    concern: correctness
+    blast_radius: high
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-006
+    given: a verified_by entry that names no file in the project, a path that leaves the project, or a file that does not cite the requirement's id as a whole id
+    when: the check runs
+    then: it fails with VERIFIER naming the id and the file; a path::name entry is checked on its path, and demo-0012 or x-demo-001 does not cite demo-001
+    concern: correctness
+    blast_radius: high
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-007
+    given: a performance, freshness, cost or reliability requirement whose then states no number with a unit
+    when: the check runs
+    then: it fails with CONCERN naming the id
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-008
+    given: a requirement whose given or then has more than 300 characters
+    when: the check runs
+    then: it fails with LENGTH naming the id and the character count
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-009
+    given: a decision whose id is not <spec>-DNN, or whose requirements list names an id no spec has
+    when: the check runs
+    then: it fails with REQUIREMENT for the id, or UNKNOWN naming the missing requirement
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-010
+    given: a test file that cites <spec>-NNN for a spec that exists and has no such requirement
+    when: the check runs
+    then: it fails once per id with UNKNOWN naming the file and the id; an id followed by more name, such as demo-042-extra, is no citation
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-011
+    given: a spec whose parent names no spec, or a chain of parents that loops
+    when: the check runs
+    then: it fails with PARENT naming the spec, and the spec where the chain loops when that is not the spec itself
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-012
+    given: a spec whose paths name a missing path, an absolute path or a path with ..
+    when: the check runs
+    then: it fails with PATHS naming the path
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-013
+    given: a live requirement
+    when: its state is read
+    then: it is verified when every verifier file contains its id, failing when one does not, unverified with no verifier, and retired when retired
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-014
+    given: a story that cites requirement ids
+    when: its requirements are looked up
+    then: the known ones come back in the cited order and unknown ids are left out
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-015
+    given: a git history in which a spec's covered paths changed after its .spec.yaml or .md last did
+    when: pralph spec stale runs
+    then: it lists each later non-merge commit to those paths, leaving out tests and spec files
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-016
+    given: a new spec name
+    when: pralph spec new runs
+    then: it writes the .spec.yaml and .md pair, and refuses a name that is not kebab-case or already exists
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-017
+    given: specs with and without problems
+    when: pralph spec check runs
+    then: it exits 1 and prints each problem when there is one, and exits 0 otherwise
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-018
+    given: a story that names requirement ids in its requirements metadata
+    when: its implement prompt is built
+    then: the prompt holds the text of those requirements and the rules for working to a spec; a story that names none gets no spec section
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-019
+    given: a story that names requirement ids
+    when: its review prompt is built
+    then: the prompt holds those requirements and the conformance rules, after any project review guidelines
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-020
+    given: a project with a live requirement
+    when: the stories prompt is built
+    then: it lists the live requirements that no story names and asks each story to name its requirements; with no live requirement it adds nothing
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-021
+    given: a story that names a requirement id that no spec lists
+    when: its implement prompt is built
+    then: the prompt names the id as in no spec, and a story that names only such ids still gets the note
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-022
+    given: live requirements that no story names
+    when: pralph spec uncovered runs
+    then: it lists each one and exits 1, and says every requirement has a story and exits 0 when none is left
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-023
+    given: a story's requirements metadata that is not a list, or a list with blank or non-string entries
+    when: the ids are read
+    then: only the non-blank strings of a list are returned
+    concern: correctness
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_prompts.py
+    status: draft
+  - id: pralph-specs-024
+    given: a spec-authoring run in which Claude signals completion
+    when: the spec is missing, or breaks the check outside its verifier problems
+    then: the signal is ignored with the open items shown, and the loop goes on until the spec holds and Claude signals again, or the iterations run out
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_authoring.py
+    status: draft
+  - id: pralph-specs-025
+    given: pralph spec write for a spec name
+    when: an iteration prompt is built
+    then: it asks for both files and bars completion when the spec file is missing, and otherwise lists what the check still reports; the request and spec-prompt.md come in, and a {{ in the request cannot inject a variable
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_authoring.py
+    status: draft
+  - id: pralph-specs-026
+    given: a spec whose requirements name tests that do not exist yet
+    when: the authoring loop decides whether the spec is done
+    then: UNVERIFIED and VERIFIER problems do not block it, and only problems about that spec count, never those of another spec whose name merely starts with it
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_spec_authoring.py
+    status: draft
+  - id: pralph-specs-027
+    given: pralph spec write with a spec name
+    when: it runs
+    then: it creates the project on a first run, treats every call as a new request, rejects a name that is not kebab-case before creating anything, and exits 1 listing the open items when the spec is not ready
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_authoring.py
+    status: draft
+  - id: pralph-specs-028
+    given: a linked git worktree
+    when: why_kept judges it against the main checkout
+    then: it is removable only when it is clean, unlocked, readable by git and every commit it holds is already in the main checkout, by ancestry, cherry-pick or squash merge; otherwise the reason is returned
+    concern: correctness
+    blast_radius: high
+    verified_by:
+      - tests/test_worktree_check.py
+    status: draft
+  - id: pralph-specs-029
+    given: linked_worktrees called from the main checkout, a linked worktree, a subfolder of either, or a bare repository
+    when: it lists the worktrees
+    then: it returns every linked worktree except the caller's own, each tied to the main checkout, and none outside a repository
+    concern: correctness
+    blast_radius: medium
+    verified_by:
+      - tests/test_worktree_check.py
+    status: draft
+  - id: pralph-specs-030
+    given: a spec_dir in the project config
+    when: the project reads its spec folder
+    then: a folder inside the project is used, and the project root itself, an absolute, parent-escaping, blank or non-string value falls back to specs
+    concern: security
+    blast_radius: medium
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-031
+    given: a repository with linked git worktrees, or none, or a folder that is no repository
+    when: pralph worktrees runs
+    then: it prints each linked worktree as removable or as kept with the reason, writes nothing and exits 0, and says there are none when there are none
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_worktree_check.py
+    status: draft
+  - id: pralph-specs-032
+    given: specs in the project
+    when: pralph spec list or pralph spec check --json runs
+    then: list shows each spec with its counts, or one spec's live requirements with the state of each and retired ones with --all, and fails on an unknown name; check --json prints every problem with its label, file and message and exits 1 when there is one
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-033
+    given: a spec in the project
+    when: pralph spec page runs for it
+    then: it writes one standalone HTML page with each requirement's state, the counts per state, the decisions and the prose, lists retired requirements only with --all, and fails on an unknown name
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_page.py
+    status: draft
+  - id: pralph-specs-034
+    given: a spec whose text holds markup, such as a script tag or an image with an event handler
+    when: its page is written
+    then: nothing from the spec is passed through as markup, the page loads nothing from outside, and the browser opens only with --open
+    concern: security
+    blast_radius: low
+    verified_by:
+      - tests/test_spec_page.py
+    status: draft
+decisions: []
