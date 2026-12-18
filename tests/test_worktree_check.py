@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
+from pralph.cli import main
 from pralph.gitutil import GitError, git
 from pralph.worktree_check import Worktree, linked_worktrees, why_kept
 
@@ -164,3 +166,21 @@ def test_linked_worktrees_of_a_bare_repository_lists_them_all(tmp_path):  # pral
     run(bare, "worktree", "add", "-q", str(one), "main")
     run(bare, "worktree", "add", "-q", "-b", "two", str(two), "main")
     assert sorted(w.path.name for w in linked_worktrees(bare)) == ["one", "two"]
+
+
+def test_the_worktrees_command_lists_each_worktree_with_its_verdict(repo):  # pralph-specs-031
+    clean = add_worktree(repo, "clean")
+    dirty = add_worktree(repo, "dirty")
+    (dirty.path / "new.txt").write_text("x\n")
+    result = CliRunner().invoke(main, ["--project-dir", str(repo), "worktrees"])
+    verdicts = dict(line.split(": ", 1) for line in result.output.splitlines())
+    assert result.exit_code == 0
+    assert verdicts[str(clean.path)] == "removable"
+    assert verdicts[str(dirty.path)] == "kept, it holds uncommitted or untracked files"
+
+
+def test_the_worktrees_command_says_so_when_there_are_none(repo, tmp_path):  # pralph-specs-031
+    for project in (repo, tmp_path / "not-a-repo"):
+        project.mkdir(exist_ok=True)
+        result = CliRunner().invoke(main, ["--project-dir", str(project), "worktrees"])
+        assert result.exit_code == 0 and result.output.strip() == "No linked worktrees."

@@ -21,16 +21,16 @@ requirements:
       - tests/test_specs.py
     status: draft
   - id: pralph-specs-002
-    given: a .spec.yaml with a missing required field, an unknown concern or status, or a name that is not its file stem
+    given: a .spec.yaml with a missing required field, an unknown concern or status, a name that is not its file stem, or a scalar where a list belongs
     when: the check runs
-    then: it fails with SCHEMA naming the file and the field
+    then: it fails with SCHEMA naming the file and the field, and never crashes
     concern: correctness
     blast_radius: medium
     verified_by:
       - tests/test_specs.py
     status: draft
   - id: pralph-specs-003
-    given: a .spec.yaml with no .md beside it, a .md with no .spec.yaml, or prose that opens with frontmatter
+    given: a .spec.yaml with no .md beside it, a .md with no .spec.yaml, prose that opens with frontmatter, or prose that cannot be read
     when: the check runs
     then: it fails with PAIR naming the file
     concern: correctness
@@ -57,9 +57,9 @@ requirements:
       - tests/test_specs.py
     status: draft
   - id: pralph-specs-006
-    given: a verified_by entry that names no file in the project, a path that leaves the project, or a file that does not contain the requirement's id
+    given: a verified_by entry that names no file in the project, a path that leaves the project, or a file that does not cite the requirement's id as a whole id
     when: the check runs
-    then: it fails with VERIFIER naming the id and the file; a path::name entry is checked on its path
+    then: it fails with VERIFIER naming the id and the file; a path::name entry is checked on its path, and demo-0012 or x-demo-001 does not cite demo-001
     concern: correctness
     blast_radius: high
     verified_by:
@@ -95,7 +95,7 @@ requirements:
   - id: pralph-specs-010
     given: a test file that cites <spec>-NNN for a spec that exists and has no such requirement
     when: the check runs
-    then: it fails with UNKNOWN naming the file and the id
+    then: it fails once per id with UNKNOWN naming the file and the id; an id followed by more name, such as demo-042-extra, is no citation
     concern: correctness
     blast_radius: medium
     verified_by:
@@ -104,7 +104,7 @@ requirements:
   - id: pralph-specs-011
     given: a spec whose parent names no spec, or a chain of parents that loops
     when: the check runs
-    then: it fails with PARENT naming the spec
+    then: it fails with PARENT naming the spec, and the spec where the chain loops when that is not the spec itself
     concern: correctness
     blast_radius: low
     verified_by:
@@ -257,14 +257,14 @@ requirements:
   - id: pralph-specs-028
     given: a linked git worktree
     when: why_kept judges it against the main checkout
-    then: it is removable only when it is clean, unlocked and every commit it holds is already in the main checkout, by ancestry, cherry-pick or squash merge
+    then: it is removable only when it is clean, unlocked, readable by git and every commit it holds is already in the main checkout, by ancestry, cherry-pick or squash merge; otherwise the reason is returned
     concern: correctness
     blast_radius: high
     verified_by:
       - tests/test_worktree_check.py
     status: draft
   - id: pralph-specs-029
-    given: linked_worktrees called from the main checkout or from any linked worktree
+    given: linked_worktrees called from the main checkout, a linked worktree, a subfolder of either, or a bare repository
     when: it lists the worktrees
     then: it returns every linked worktree except the caller's own, each tied to the main checkout, and none outside a repository
     concern: correctness
@@ -278,6 +278,24 @@ requirements:
     then: a folder inside the project is used, and the project root itself, an absolute, parent-escaping, blank or non-string value falls back to specs
     concern: security
     blast_radius: medium
+    verified_by:
+      - tests/test_specs.py
+    status: draft
+  - id: pralph-specs-031
+    given: a repository with linked git worktrees, or none, or a folder that is no repository
+    when: pralph worktrees runs
+    then: it prints each linked worktree as removable or as kept with the reason, writes nothing and exits 0, and says there are none when there are none
+    concern: operability
+    blast_radius: low
+    verified_by:
+      - tests/test_worktree_check.py
+    status: draft
+  - id: pralph-specs-032
+    given: specs in the project
+    when: pralph spec list or pralph spec check --json runs
+    then: list shows each spec with its counts, or one spec's live requirements with the state of each and retired ones with --all, and fails on an unknown name; check --json prints every problem with its label, file and message and exits 1 when there is one
+    concern: operability
+    blast_radius: low
     verified_by:
       - tests/test_specs.py
     status: draft

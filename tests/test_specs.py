@@ -311,3 +311,26 @@ def test_an_id_followed_by_more_name_is_no_citation(tmp_path):  # pralph-specs-0
 def test_the_project_root_is_no_spec_folder(tmp_path):  # pralph-specs-030
     assert specs_lib.spec_dir(tmp_path, ".") == tmp_path.resolve() / "specs"
     assert specs_lib.spec_dir(tmp_path, "docs/..") == tmp_path.resolve() / "specs"
+
+
+def test_spec_list_shows_each_spec_and_each_live_requirement_with_its_state(tmp_path):  # pralph-specs-032
+    write_test(tmp_path)
+    write_spec(tmp_path, requirements=[req(), req("demo-002", verified_by=[]), req("demo-003", status="retired")])
+    runner = CliRunner()
+    overview = runner.invoke(main, ["--project-dir", str(tmp_path), "spec", "list"])
+    assert overview.output.strip() == "demo: 2 requirements, 0 decisions — A demo spec."
+    live = runner.invoke(main, ["--project-dir", str(tmp_path), "spec", "list", "demo"]).output
+    assert "[verified] demo-001" in live and "[unverified] demo-002" in live and "demo-003" not in live
+    everything = runner.invoke(main, ["--project-dir", str(tmp_path), "spec", "list", "demo", "--all"]).output
+    assert "[retired] demo-003" in everything
+    unknown = runner.invoke(main, ["--project-dir", str(tmp_path), "spec", "list", "ghost"])
+    assert unknown.exit_code == 1 and "no spec named ghost" in unknown.output
+
+
+def test_spec_check_json_prints_every_problem_and_exits_one(tmp_path):  # pralph-specs-032
+    write_spec(tmp_path, requirements=[req()])
+    result = CliRunner().invoke(main, ["--project-dir", str(tmp_path), "spec", "check", "--json"])
+    problems = json.loads(result.output)
+    assert result.exit_code == 1
+    assert [p["label"] for p in problems] == ["VERIFIER"]
+    assert set(problems[0]) == {"label", "where", "message"}

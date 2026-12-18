@@ -15,6 +15,7 @@ from pralph.viewer import run_viewer
 from pralph.models import PhaseState, Story, StoryStatus
 from pralph.spec_cli import spec
 from pralph.state import ProjectNotInitializedError, StateManager, detect_branch_ticket
+from pralph.worktree_check import linked_worktrees, why_kept
 from pralph.report import (
     BUILTIN_QUERIES, gather_report_data, read_project_id, read_storage_backend,
     run_builtin_query,
@@ -94,7 +95,7 @@ class OrderedGroup(click.Group):
         ("Workflow", ["plan", "stories", "webgen", "implement"]),
         ("Replan", ["add", "ideate", "refine", "edit"]),
         ("Specs", ["spec"]),
-        ("Tools", ["justloop", "compound", "compact-index", "reset-errors", "viewer", "query"]),
+        ("Tools", ["justloop", "compound", "compact-index", "reset-errors", "viewer", "worktrees", "query"]),
     ]
 
     def list_commands(self, ctx):
@@ -983,6 +984,20 @@ def viewer(ctx, port, no_open):
     click.echo(f"  project: {state.project_id}")
     click.echo(f"  stories: {len(stories)}")
     run_viewer(state, port=port, open_browser=not no_open)
+
+
+@main.command()
+@click.pass_context
+def worktrees(ctx):
+    """List the repository's linked git worktrees and whether each can be removed without losing work."""
+    found = linked_worktrees(Path(ctx.obj["project_dir"]))
+    if not found:
+        click.echo("No linked worktrees.")
+        return
+    for worktree in found:
+        reason = why_kept(worktree)
+        verdict = click.style("removable", fg="green") if not reason else click.style(f"kept, {reason}", fg="yellow")
+        click.echo(f"{worktree.path}: {verdict}")
 
 
 # ── Built-in queries for pralph query ────────────────────────────────
